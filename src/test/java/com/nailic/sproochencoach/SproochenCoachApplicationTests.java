@@ -1,6 +1,8 @@
 package com.nailic.sproochencoach;
 
+import com.nailic.sproochencoach.constants.AppConstants;
 import com.nailic.sproochencoach.service.SupportService;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -15,6 +17,7 @@ import java.nio.charset.StandardCharsets;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -52,6 +55,35 @@ class SproochenCoachApplicationTests {
         .andExpect(jsonPath(propertyPath + "remaining.type[1]").value("null"))
         .andExpect(jsonPath(propertyPath + "windowStart.type[1]").value("null"))
         .andExpect(jsonPath(propertyPath + "windowEnd.type[1]").value("null"));
+  }
+
+  @Test
+  void protectedQuotaWithoutAccessCookieReturnsUnauthorized() throws Exception {
+    mockMvc.perform(get("/api/users/me/ai-quota"))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.success").value(false))
+        .andExpect(jsonPath("$.message").value("Authentication required. Please sign in."));
+  }
+
+  @Test
+  void protectedQuotaWithInvalidAccessCookieReturnsUnauthorized() throws Exception {
+    mockMvc.perform(get("/api/users/me/ai-quota")
+            .cookie(new Cookie(AppConstants.Http.ACCESS_TOKEN_COOKIE, "invalid-token")))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.message").value("Authentication required. Please sign in."));
+  }
+
+  @Test
+  void listeningWithoutAccessCookieButWithCsrfReturnsUnauthorized() throws Exception {
+    mockMvc.perform(post("/api/exercises/listening").with(csrf()))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.message").value("Authentication required. Please sign in."));
+  }
+
+  @Test
+  void authenticatedLearnerWithoutAdminRoleRemainsForbidden() throws Exception {
+    mockMvc.perform(get("/api/admin/users").with(user("learner").roles("USER")))
+        .andExpect(status().isForbidden());
   }
 
   @Test
